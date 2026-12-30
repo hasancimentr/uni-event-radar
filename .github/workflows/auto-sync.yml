@@ -1,0 +1,40 @@
+name: Otomatik Etkinlik Aktarımı (UniRadar)
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Bağımlılıkları yükle
+        run: npm ci
+
+      - name: Canlı kaynakları tara ve docs/ güncelle
+        run: npm run sync:static
+
+      - name: Değişiklikleri kaydet ve yayınla
+        run: |
+          git config user.name "UniRadar Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: otomatik etkinlik aktarımı ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          else
+            echo "Yeni değişiklik yok."
+          fi
