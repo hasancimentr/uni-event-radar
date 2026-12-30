@@ -1,0 +1,17 @@
+{
+  "name": "uni-event-radar",
+  "version": "1.0.0",
+  "description": "Dünyada ilk 1000'e giren üniversitelerin yazılım etkinlikleri ve hackathon radarı",
+  "type": "module",
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "dev": "node --no-warnings --watch server/index.js",
+    "refresh-universities": "node --no-warnings server/scripts/fetchUniversities.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "express": "^4.21.2",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.16"
+  }
+}

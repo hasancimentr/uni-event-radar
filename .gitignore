@@ -1,0 +1,6 @@
+node_modules/
+data/radar.db
+data/radar.db-wal
+data/radar.db-shm
+.DS_Store
+*.log
