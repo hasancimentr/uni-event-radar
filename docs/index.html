@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UniRadar — İlk 1000 Üniversite Yazılım Etkinlikleri &amp; Hackathon Takibi</title>
+  <meta name="description" content="Dünyada ilk 1000'e giren üniversitelerin düzenlediği hackathon, yazılım yarışması, konferans ve atölyeleri otomatik takip eden yerel web uygulaması." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brand-home" role="button" tabindex="0">
+        <span class="brand-mark" aria-hidden="true">U</span>
+        <div class="brand-text">
+          <span class="brand-name">UniRadar</span>
+          <span class="brand-sub">İlk 1000 Üniversite · Yazılım Etkinlikleri</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Ana menü">
+        <button class="nav-btn active" id="nav-events" data-view="events">
+          Etkinlikler
+          <span class="nav-count" id="nav-events-count">0</span>
+        </button>
+        <button class="nav-btn" id="nav-universities" data-view="universities">
+          İlk 1000 Üniversite
+        </button>
+        <button class="nav-btn" id="nav-notifications" data-view="notifications">
+          Bildirimler &amp; Kanallar
+          <span class="nav-badge hidden" id="nav-unread-badge">0</span>
+        </button>
+        <button class="nav-btn" id="nav-sync" data-view="sync">
+          Otomatik Aktarım
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="btn btn-primary btn-sync" id="btn-sync-now" title="Tüm canlı kaynaklardan yeni etkinlikleri hemen çek">
+          <span class="sync-dot" id="sync-status-dot"></span>
+          <span id="btn-sync-label">Şimdi Aktar</span>
+        </button>
+      </div>
+    </div>
+    <div class="sync-progress-track hidden" id="sync-progress-track">
+      <div class="sync-progress-fill" id="sync-progress-fill" style="width: 0%"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Live Sync Banner -->
+    <div class="live-banner hidden" id="live-sync-banner" role="status" aria-live="polite">
+      <span class="spinner"></span>
+      <span id="live-sync-text">Canlı üniversite kaynakları taranıyor...</span>
+    </div>
+
+    <!-- VIEW 1: EVENTS RADAR -->
+    <section id="view-events" class="view active" aria-labelledby="events-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="events-heading" class="page-title">Üniversite Yazılım Etkinlik Radarı</h1>
+          <p class="page-desc" id="events-subtitle">
+            Dünyanın ilk 1000 üniversitesinden hackathon, atölye, konferans ve seminerler otomatik aktarılır.
+          </p>
+        </div>
+        <div class="last-sync-meta" id="last-sync-meta">Son aktarım: Yükleniyor...</div>
+      </div>
+
+      <!-- Compact Metrics Strip -->
+      <div class="metrics-strip" id="metrics-strip">
+        <div class="metric-item">
+          <span class="metric-label">Toplam Etkinlik</span>
+          <strong class="metric-value mono" id="stat-total-events">—</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Hackathon</span>
+          <strong class="metric-value mono accent-rust" id="stat-hackathons">—</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Çevrimiçi / Hibrit</span>
+          <strong class="metric-value mono accent-teal" id="stat-online">—</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Eşleşen Üniversite</span>
+          <strong class="metric-value mono" id="stat-covered-unis">—</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Aktif Bildirim Kanalları</span>
+          <strong class="metric-value" id="stat-channels">—</strong>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="filter-panel">
+        <div class="filter-row-top">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="event-search" class="input search-input" placeholder="Etkinlik, üniversite, konu ara (ör. MIT, AI, Hackathon, Rust)..." />
+          </div>
+
+          <div class="category-pills" id="event-category-pills" role="group" aria-label="Kategori filtresi">
+            <button class="pill active" data-cat="all">Tümü</button>
+            <button class="pill" data-cat="hackathon">Hackathon</button>
+            <button class="pill" data-cat="workshop">Atölye</button>
+            <button class="pill" data-cat="conference">Konferans</button>
+            <button class="pill" data-cat="seminar">Seminer</button>
+            <button class="pill" data-cat="competition">Yarışma</button>
+          </div>
+        </div>
+
+        <div class="filter-row-bottom">
+          <div class="filter-selects">
+            <label class="select-field">
+              <span>Sıralama</span>
+              <select id="filter-max-rank" class="select">
+                <option value="1000">İlk 1000 Üniversite</option>
+                <option value="50">İlk 50</option>
+                <option value="100">İlk 100</option>
+                <option value="250">İlk 250</option>
+                <option value="500">İlk 500</option>
+              </select>
+            </label>
+
+            <label class="select-field">
+              <span>Format</span>
+              <select id="filter-format" class="select">
+                <option value="all">Tüm Formatlar</option>
+                <option value="online">Çevrimiçi</option>
+                <option value="in_person">Yüz Yüze</option>
+                <option value="hybrid">Hibrit</option>
+              </select>
+            </label>
+
+            <label class="select-field">
+              <span>Ülke</span>
+              <select id="filter-country" class="select">
+                <option value="all">Tüm Ülkeler</option>
+              </select>
+            </label>
+
+            <label class="select-field">
+              <span>Sırala</span>
+              <select id="filter-sort" class="select">
+                <option value="soonest">En Yakın Tarih</option>
+                <option value="rank">Üniversite Sırası (#1→#1000)</option>
+                <option value="newest">En Yeni Eklenen</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="filter-toggles">
+            <button class="chip-toggle" id="toggle-watched-only" aria-pressed="false">
+              ★ Takip Ettiklerim
+            </button>
+            <button class="chip-toggle" id="toggle-bookmarked-only" aria-pressed="false">
+              Kaydedilenler
+            </button>
+            <button class="btn-link hidden" id="btn-clear-uni-filter">Üniversite filtresini kaldır ✕</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-bar">
+        <span id="events-result-summary" class="muted-text">Etkinlikler yükleniyor...</span>
+      </div>
+
+      <div class="events-grid" id="events-grid"></div>
+
+      <div class="pagination" id="events-pagination"></div>
+    </section>
+
+    <!-- VIEW 2: TOP 1000 UNIVERSITIES -->
+    <section id="view-universities" class="view" aria-labelledby="unis-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="unis-heading" class="page-title">Dünya İlk 1000 Üniversite Dizini</h1>
+          <p class="page-desc">
+            CWUR dünya sıralamasına göre ilk 1000 üniversite. Önem verdiğiniz üniversiteleri yıldızlayarak öncelikli bildirim alabilirsiniz.
+          </p>
+        </div>
+      </div>
+
+      <div class="filter-panel">
+        <div class="filter-row-top">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="uni-search" class="input search-input" placeholder="Üniversite adı, kısaltma veya alan adı ara (ör. MIT, ODTÜ, İTÜ, ETH, Stanford)..." />
+          </div>
+
+          <div class="category-pills" id="uni-tier-pills">
+            <button class="pill active" data-tier="all">İlk 1000</button>
+            <button class="pill" data-tier="top50">İlk 50</button>
+            <button class="pill" data-tier="top100">İlk 100</button>
+            <button class="pill" data-tier="top250">İlk 250</button>
+            <button class="pill" data-tier="top500">İlk 500</button>
+          </div>
+        </div>
+
+        <div class="filter-row-bottom">
+          <div class="filter-selects">
+            <label class="select-field">
+              <span>Ülke</span>
+              <select id="uni-country-filter" class="select">
+                <option value="all">Tüm Ülkeler</option>
+              </select>
+            </label>
+          </div>
+          <div class="filter-toggles">
+            <button class="chip-toggle" id="uni-has-events-only" aria-pressed="false">Aktif Etkinliği Olanlar</button>
+            <button class="chip-toggle" id="uni-watched-only" aria-pressed="false">★ Takip Edilenler</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-bar">
+        <span id="unis-result-summary" class="muted-text">1000 üniversite yükleniyor...</span>
+      </div>
+
+      <div class="table-card">
+        <table class="data-table" id="universities-table">
+          <thead>
+            <tr>
+              <th style="width: 76px;">Sıra</th>
+              <th>Üniversite</th>
+              <th>Ülke</th>
+              <th>Web / Alan Adı</th>
+              <th style="width: 130px;">Etkinlik</th>
+              <th style="width: 130px; text-align: right;">Takip</th>
+            </tr>
+          </thead>
+          <tbody id="universities-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="pagination" id="unis-pagination"></div>
+    </section>
+
+    <!-- VIEW 3: NOTIFICATIONS & MULTI-CHANNEL COMBINATION -->
+    <section id="view-notifications" class="view" aria-labelledby="notif-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="notif-heading" class="page-title">Bildirim Merkezi &amp; Çok Kanallı Ayarlar</h1>
+          <p class="page-desc">
+            Yeni bir üniversite yazılım etkinliği algılandığında uygulama içi, tarayıcı push, e-posta, Telegram ve Discord kanallarının istediğiniz kombinasyonu ile anında haber alın.
+          </p>
+        </div>
+        <div class="head-actions">
+          <button class="btn btn-secondary" id="btn-enable-browser-push">Tarayıcı Bildirimine İzin Ver</button>
+          <button class="btn btn-primary" id="btn-test-all-channels">Tüm Aktif Kanalları Test Et</button>
+        </div>
+      </div>
+
+      <div class="notif-layout">
+        <!-- Left column: Inbox + Delivery Log -->
+        <div class="notif-col-main">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2>Gelen Bildirimler</h2>
+              <button class="btn-link" id="btn-mark-all-read">Tümünü Okundu İşaretle</button>
+            </div>
+            <div id="notifications-list" class="notif-list"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <h2>Kanal Gönderim Geçmişi</h2>
+              <button class="btn-link" id="btn-refresh-logs">Yenile</button>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Zaman</th>
+                    <th>Kanal</th>
+                    <th>Durum</th>
+                    <th>Detay</th>
+                  </tr>
+                </thead>
+                <tbody id="delivery-logs-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right column: Alert Rules + 4 Channels Combination -->
+        <div class="notif-col-side">
+          <form id="settings-form" class="settings-stack">
+            <!-- Alert Rules -->
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Akıllı Bildirim Kuralları</h2>
+              </div>
+
+              <div class="form-grid">
+                <label class="form-field">
+                  <span>Üniversite Sıralama Eşiği</span>
+                  <select id="rule-max-rank" class="select full">
+                    <option value="50">Sadece İlk 50 Üniversite</option>
+                    <option value="100">İlk 100 Üniversite</option>
+                    <option value="250">İlk 250 Üniversite</option>
+                    <option value="500">İlk 500 Üniversite</option>
+                    <option value="1000">İlk 1000 Üniversite (Tümü)</option>
+                  </select>
+                </label>
+
+                <div class="form-field">
+                  <span>Etkinlik Türleri</span>
+                  <div class="checkbox-group" id="rule-categories">
+                    <label class="check-pill"><input type="checkbox" value="hackathon" /> Hackathon</label>
+                    <label class="check-pill"><input type="checkbox" value="competition" /> Yarışma</label>
+                    <label class="check-pill"><input type="checkbox" value="workshop" /> Atölye</label>
+                    <label class="check-pill"><input type="checkbox" value="conference" /> Konferans</label>
+                    <label class="check-pill"><input type="checkbox" value="seminar" /> Seminer</label>
+                  </div>
+                </div>
+
+                <label class="form-field">
+                  <span>Anahtar Kelime Filtresi (isteğe bağlı, virgülle ayırın)</span>
+                  <input type="text" id="rule-keywords" class="input" placeholder="Örn: AI, Hackathon, Python, Rust, Security (boş = tüm yazılım)" />
+                </label>
+
+                <div class="switch-row">
+                  <label class="switch-label">
+                    <input type="checkbox" id="rule-only-online" />
+                    <span>Sadece çevrimiçi (online) etkinliklerde bildir</span>
+                  </label>
+                </div>
+                <div class="switch-row">
+                  <label class="switch-label">
+                    <input type="checkbox" id="rule-only-watched" />
+                    <span>Sadece yıldızladığım (takip ettiğim) üniversitelerden bildir</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Channel 1: In-App & Browser Push -->
+            <div class="panel-card channel-card">
+              <div class="channel-head">
+                <div>
+                  <h3>1. Uygulama İçi &amp; Tarayıcı Push</h3>
+                  <p class="small-muted">Anlık SSE akışı, bildirim kutusu ve masaüstü tarayıcı uyarısı</p>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="ch-inapp-enabled" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="channel-body">
+                <div class="switch-row">
+                  <label class="switch-label">
+                    <input type="checkbox" id="ch-inapp-push" />
+                    <span>Tarayıcı masaüstü bildirimi (Web Notifications) aktif</span>
+                  </label>
+                </div>
+                <div class="channel-footer">
+                  <span class="small-muted" id="browser-push-status">Tarayıcı izni kontrol ediliyor...</span>
+                  <button type="button" class="btn btn-sm btn-secondary" data-test-channel="in_app">Test Gönder</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Channel 2: Email SMTP -->
+            <div class="panel-card channel-card">
+              <div class="channel-head">
+                <div>
+                  <h3>2. E-posta (SMTP)</h3>
+                  <p class="small-muted">Gmail Uygulama Şifresi veya özel SMTP sunucusu ile özet e-posta</p>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="ch-email-enabled" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="channel-body">
+                <div class="form-row-2">
+                  <label class="form-field">
+                    <span>SMTP Host</span>
+                    <input type="text" id="ch-email-host" class="input" placeholder="smtp.gmail.com" />
+                  </label>
+                  <label class="form-field">
+                    <span>Port</span>
+                    <input type="number" id="ch-email-port" class="input" placeholder="587" />
+                  </label>
+                </div>
+                <div class="form-row-2">
+                  <label class="form-field">
+                    <span>Kullanıcı / Gönderen E-posta</span>
+                    <input type="email" id="ch-email-user" class="input" placeholder="adiniz@gmail.com" />
+                  </label>
+                  <label class="form-field">
+                    <span>Şifre / Uygulama Şifresi</span>
+                    <input type="password" id="ch-email-pass" class="input" placeholder="••••••••••••" />
+                  </label>
+                </div>
+                <label class="form-field">
+                  <span>Alıcı E-posta Adresi</span>
+                  <input type="email" id="ch-email-to" class="input" placeholder="bildirim-alacak@ornek.com" />
+                </label>
+                <div class="channel-footer">
+                  <label class="switch-label small-muted">
+                    <input type="checkbox" id="ch-email-secure" />
+                    <span>SSL/TLS (465)</span>
+                  </label>
+                  <button type="button" class="btn btn-sm btn-secondary" data-test-channel="email">Test E-postası Gönder</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Channel 3: Telegram Bot -->
+            <div class="panel-card channel-card">
+              <div class="channel-head">
+                <div>
+                  <h3>3. Telegram Bot</h3>
+                  <p class="small-muted">@BotFather ile bot oluşturup @userinfobot'tan Chat ID alın</p>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="ch-telegram-enabled" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="channel-body">
+                <label class="form-field">
+                  <span>Bot Token</span>
+                  <input type="password" id="ch-telegram-token" class="input" placeholder="123456789:AAH..." />
+                </label>
+                <label class="form-field">
+                  <span>Chat ID</span>
+                  <input type="text" id="ch-telegram-chatid" class="input" placeholder="123456789 veya -100..." />
+                </label>
+                <div class="channel-footer">
+                  <span class="small-muted">Anlık HTML formatlı mesaj</span>
+                  <button type="button" class="btn btn-sm btn-secondary" data-test-channel="telegram">Test Mesajı Gönder</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Channel 4: Discord Webhook -->
+            <div class="panel-card channel-card">
+              <div class="channel-head">
+                <div>
+                  <h3>4. Discord Webhook</h3>
+                  <p class="small-muted">Sunucu Ayarları → Entegrasyonlar → Webhook URL yapıştırın</p>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="ch-discord-enabled" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="channel-body">
+                <label class="form-field">
+                  <span>Webhook URL</span>
+                  <input type="url" id="ch-discord-webhook" class="input" placeholder="https://discord.com/api/webhooks/..." />
+                </label>
+                <div class="channel-footer">
+                  <span class="small-muted">Zengin kart (Embed) formatı</span>
+                  <button type="button" class="btn btn-sm btn-secondary" data-test-channel="discord">Test Mesajı Gönder</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sticky-save-bar">
+              <span class="small-muted" id="settings-save-status">Değişiklikler yerel SQLite veritabanına kaydedilir.</span>
+              <button type="submit" class="btn btn-primary" id="btn-save-settings">Ayarları Kaydet</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: AUTO-SYNC & DATA SOURCES -->
+    <section id="view-sync" class="view" aria-labelledby="sync-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="sync-heading" class="page-title">Otomatik Veri Aktarımı &amp; Kaynaklar</h1>
+          <p class="page-desc">
+            MLH, Devpost, WikiCFP ve dünyanın önde gelen üniversitelerinin resmi etkinlik takvimleri periyodik olarak taranır ve İlk 1000 dizini ile eşleştirilir.
+          </p>
+        </div>
+        <div class="head-actions">
+          <button class="btn btn-primary" id="btn-sync-from-tab">Tüm Kaynakları Şimdi Aktar</button>
+        </div>
+      </div>
+
+      <!-- Scheduler Card -->
+      <div class="panel-card scheduler-bar">
+        <div class="scheduler-left">
+          <label class="switch-label">
+            <input type="checkbox" id="sync-auto-enabled" />
+            <strong>Otomatik Arka Plan Aktarımı</strong>
+          </label>
+          <span class="small-muted">Uygulama açık olduğu sürece seçilen aralıkta yeni etkinlikleri otomatik çeker ve bildirim kurallarınızı tetikler.</span>
+        </div>
+        <div class="scheduler-right">
+          <label class="select-field inline">
+            <span>Aktarım Sıklığı</span>
+            <select id="sync-interval" class="select">
+              <option value="15">Her 15 Dakika</option>
+              <option value="30">Her 30 Dakika</option>
+              <option value="60">Her 1 Saat</option>
+              <option value="180">Her 3 Saat</option>
+              <option value="360">Her 6 Saat</option>
+              <option value="1440">Günde 1 Kez</option>
+            </select>
+          </label>
+          <button class="btn btn-secondary" id="btn-save-sync-config">Zamanlayıcıyı Güncelle</button>
+        </div>
+      </div>
+
+      <div class="sync-grid">
+        <!-- Sources Table -->
+        <div class="panel-card">
+          <div class="panel-head">
+            <h2>Canlı Veri Kaynakları</h2>
+            <span class="small-muted" id="sources-count-label">—</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>Durum</th>
+                  <th>Kaynak</th>
+                  <th>Tür</th>
+                  <th>Eşleşen</th>
+                  <th>Son Aktarım</th>
+                  <th style="text-align:right;">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="sources-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Add Custom University RSS -->
+        <div class="panel-card">
+          <div class="panel-head">
+            <h2>Özel Üniversite RSS / Atom Akışı Ekle</h2>
+          </div>
+          <p class="small-muted" style="margin-bottom: 14px;">
+            Takip etmek istediğiniz herhangi bir İlk 1000 üniversitesinin (ör. ODTÜ, İTÜ, ETH, Oxford, TU Munich) etkinlik RSS/Atom bağlantısını ekleyebilirsiniz.
+          </p>
+          <form id="custom-source-form" class="form-grid">
+            <label class="form-field">
+              <span>Kaynak Adı</span>
+              <input type="text" id="custom-src-name" class="input" required placeholder="Örn: ODTÜ Bilgisayar Mühendisliği Etkinlikleri" />
+            </label>
+            <label class="form-field">
+              <span>RSS / Atom URL</span>
+              <input type="url" id="custom-src-url" class="input" required placeholder="https://..." />
+            </label>
+            <label class="form-field">
+              <span>Bağlı Üniversite (isteğe bağlı)</span>
+              <input type="text" id="custom-src-uni" class="input" placeholder="Örn: Middle East Technical University" />
+            </label>
+            <button type="submit" class="btn btn-primary">Kaynağı Ekle &amp; Şimdi Aktar</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Sync Logs Table -->
+      <div class="panel-card" style="margin-top: 20px;">
+        <div class="panel-head">
+          <h2>Otomatik Aktarım Geçmişi</h2>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th>Başlangıç</th>
+                <th>Tetikleyici</th>
+                <th>Durum</th>
+                <th>Taranan</th>
+                <th>Eşleşen</th>
+                <th>Yeni Eklenen</th>
+                <th>Bildirim</th>
+                <th>Süre</th>
+              </tr>
+            </thead>
+            <tbody id="sync-logs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Event Detail Modal -->
+  <div class="modal-backdrop hidden" id="event-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-uni-row" id="modal-uni-row"></div>
+        <button class="icon-btn" id="modal-close" aria-label="Kapat">✕</button>
+      </div>
+      <h2 id="modal-title" class="modal-title"></h2>
+      <div class="modal-meta" id="modal-meta"></div>
+      <p class="modal-desc" id="modal-desc"></p>
+      <div class="modal-tags" id="modal-tags"></div>
+      <div class="modal-match-note" id="modal-match-note"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

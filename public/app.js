@@ -67,7 +67,395 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+const LOCAL_STORE_KEY = 'uniradar_static_v1';
+let STATIC_MODE = false;
+let staticData = null;
+
+function readStaticStore() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_STORE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writeStaticStore(patch) {
+  const cur = readStaticStore();
+  const next = { ...cur, ...patch };
+  try {
+    localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota
+  }
+  return next;
+}
+
+async function detectModeAndLoadStatic() {
+  try {
+    const res = await fetch('/api/stats', { signal: AbortSignal.timeout(2500) });
+    if (res.ok) {
+      STATIC_MODE = false;
+      return;
+    }
+  } catch {
+    // fallback to static JSON mode (GitHub Pages)
+  }
+
+  STATIC_MODE = true;
+  const [events, universities, sources, countries, syncLogs, notifications, meta] = await Promise.all([
+    fetch('./data/events.json').then((r) => r.json()),
+    fetch('./data/universities.json').then((r) => r.json()),
+    fetch('./data/sources.json').then((r) => r.json()),
+    fetch('./data/countries.json').then((r) => r.json()),
+    fetch('./data/sync-logs.json').then((r) => r.json()),
+    fetch('./data/notifications.json').then((r) => r.json()),
+    fetch('./data/meta.json').then((r) => r.json()),
+  ]);
+
+  const saved = readStaticStore();
+  const defaultSettings = {
+    sync: { autoSyncEnabled: true, intervalMinutes: 360 },
+    rules: {
+      maxRank: 1000,
+      categories: ['hackathon', 'competition', 'workshop', 'conference', 'seminar'],
+      formats: ['online', 'in_person', 'hybrid'],
+      keywords: [],
+      onlyWatchedUniversities: false,
+      onlyOnline: false,
+    },
+    channels: {
+      inApp: { enabled: true, browserPush: true },
+      email: { enabled: false, host: 'smtp.gmail.com', port: 587, secure: false, user: '', pass: '', from: '', to: '' },
+      telegram: { enabled: false, botToken: '', chatId: '' },
+      discord: { enabled: false, webhookUrl: '' },
+    },
+  };
+
+  staticData = {
+    events,
+    universities,
+    sources,
+    countries,
+    syncLogs,
+    meta,
+    bookmarkedIds: new Set(saved.bookmarkedIds || []),
+    watchedUniIds: new Set(saved.watchedUniIds || []),
+    readNotifIds: new Set(saved.readNotifIds || []),
+    notifications: saved.notifications || notifications,
+    deliveryLogs: saved.deliveryLogs || [
+      {
+        created_at: meta.exportedAt,
+        channel: 'in_app',
+        status: 'sent',
+        detail: `${notifications.length} otomatik etkinlik bildirimi yüklendi.`,
+      },
+    ],
+    settings: saved.settings || defaultSettings,
+  };
+}
+
+function downloadClientIcs(ev) {
+  const fmt = (iso, offsetH = 0) => {
+    const d = iso ? new Date(iso) : new Date(Date.now() + offsetH * 3600000);
+    if (Number.isNaN(d.getTime())) return fmt(null, offsetH);
+    return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  };
+  const clean = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//UniRadar//TR',
+    'BEGIN:VEVENT',
+    `UID:uniradar-${ev.id}@github-pages`,
+    `DTSTAMP:${fmt(new Date().toISOString())}`,
+    `DTSTART:${fmt(ev.start_date, 24)}`,
+    `DTEND:${fmt(ev.end_date || ev.start_date, 26)}`,
+    `SUMMARY:${clean(`[#${ev.university_rank} ${ev.university_name}] ${ev.title}`)}`,
+    `DESCRIPTION:${clean(`${ev.description || ''}\n\n${ev.url}`)}`,
+    `LOCATION:${clean(ev.location || ev.university_name)}`,
+    `URL:${ev.url}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+  a.download = `uniradar-event-${ev.id}.ics`;
+  a.click();
+}
+
+async function handleStaticApi(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const body = options.body ? JSON.parse(options.body) : {};
+  const urlObj = new URL(path, 'http://local');
+  const pathname = urlObj.pathname;
+  const qp = urlObj.searchParams;
+
+  if (pathname === '/api/stats') {
+    const evs = staticData.events;
+    const chs = [];
+    if (staticData.settings.channels.inApp?.enabled !== false) chs.push('in_app');
+    if (staticData.settings.channels.email?.enabled) chs.push('email');
+    if (staticData.settings.channels.telegram?.enabled) chs.push('telegram');
+    if (staticData.settings.channels.discord?.enabled) chs.push('discord');
+    const covered = new Set(evs.map((e) => e.university_id).filter(Boolean)).size;
+    const unread = staticData.notifications.filter((n) => !n.is_read && !staticData.readNotifIds.has(n.id)).length;
+    return {
+      totalUniversities: staticData.universities.length,
+      watchedUniversities: staticData.watchedUniIds.size,
+      totalEvents: evs.length,
+      hackathonCount: evs.filter((e) => e.category === 'hackathon').length,
+      onlineCount: evs.filter((e) => e.format === 'online' || e.format === 'hybrid').length,
+      bookmarkedCount: staticData.bookmarkedIds.size,
+      coveredUniversities: covered,
+      unreadNotifications: unread,
+      activeSources: staticData.sources.filter((s) => s.enabled).length,
+      activeChannels: chs,
+      syncRunning: false,
+      syncConfig: staticData.settings.sync,
+      lastSync: staticData.meta.lastSync || { finished_at: staticData.meta.exportedAt },
+    };
+  }
+
+  if (pathname === '/api/countries') return staticData.countries;
+  if (pathname === '/api/sources') return staticData.sources;
+  if (pathname === '/api/sync/logs') return staticData.syncLogs;
+  if (pathname === '/api/notification-logs') return staticData.deliveryLogs;
+  if (pathname === '/api/settings' && method === 'GET') return staticData.settings;
+
+  if (pathname === '/api/settings' && method === 'PUT') {
+    if (body.sync) staticData.settings.sync = { ...staticData.settings.sync, ...body.sync };
+    if (body.rules) staticData.settings.rules = { ...staticData.settings.rules, ...body.rules };
+    if (body.channels) {
+      staticData.settings.channels = {
+        inApp: { ...staticData.settings.channels.inApp, ...(body.channels.inApp || {}) },
+        email: { ...staticData.settings.channels.email, ...(body.channels.email || {}) },
+        telegram: { ...staticData.settings.channels.telegram, ...(body.channels.telegram || {}) },
+        discord: { ...staticData.settings.channels.discord, ...(body.channels.discord || {}) },
+      };
+    }
+    writeStaticStore({ settings: staticData.settings });
+    return { ok: true, settings: staticData.settings };
+  }
+
+  if (pathname === '/api/events') {
+    const q = (qp.get('q') || '').trim().toLowerCase();
+    const cat = qp.get('category') || 'all';
+    const fmt = qp.get('format') || 'all';
+    const maxRank = Number(qp.get('maxRank')) || 1000;
+    const country = qp.get('country') || 'all';
+    const uniId = Number(qp.get('universityId')) || 0;
+    const bookmarked = qp.get('bookmarked') === 'true';
+    const watchedOnly = qp.get('watchedOnly') === 'true';
+    const sort = qp.get('sort') || 'soonest';
+    const page = Math.max(1, Number(qp.get('page')) || 1);
+    const limit = Math.min(60, Number(qp.get('limit')) || 20);
+
+    let list = staticData.events
+      .map((e) => ({
+        ...e,
+        is_bookmarked: staticData.bookmarkedIds.has(e.id),
+        university_watched: staticData.watchedUniIds.has(e.university_id),
+      }))
+      .filter((e) => {
+        if (cat !== 'all' && e.category !== cat) return false;
+        if (fmt !== 'all' && e.format !== fmt) return false;
+        if (e.university_rank && e.university_rank > maxRank) return false;
+        if (country !== 'all' && e.country_code !== country) return false;
+        if (uniId && e.university_id !== uniId) return false;
+        if (bookmarked && !e.is_bookmarked) return false;
+        if (watchedOnly && !e.university_watched) return false;
+        if (q) {
+          const hay = `${e.title} ${e.description} ${e.university_name} ${(e.tags || []).join(' ')} ${e.location}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+    list.sort((a, b) => {
+      if (sort === 'rank') return (a.university_rank || 9999) - (b.university_rank || 9999);
+      if (sort === 'newest') return (b.discovered_at || '').localeCompare(a.discovered_at || '');
+      return (a.start_date || '9999').localeCompare(b.start_date || '9999') || (a.university_rank || 9999) - (b.university_rank || 9999);
+    });
+
+    const total = list.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const items = list.slice((page - 1) * limit, page * limit);
+    return { total, page, limit, totalPages, items };
+  }
+
+  const bmMatch = pathname.match(/^\/api\/events\/(\d+)\/bookmark$/);
+  if (bmMatch && method === 'POST') {
+    const id = Number(bmMatch[1]);
+    if (staticData.bookmarkedIds.has(id)) staticData.bookmarkedIds.delete(id);
+    else staticData.bookmarkedIds.add(id);
+    writeStaticStore({ bookmarkedIds: [...staticData.bookmarkedIds] });
+    return { id, is_bookmarked: staticData.bookmarkedIds.has(id) };
+  }
+
+  if (pathname === '/api/universities') {
+    const q = (qp.get('q') || '').trim().toLowerCase();
+    const tier = qp.get('tier') || 'all';
+    const country = qp.get('country') || 'all';
+    const watchedOnly = qp.get('watchedOnly') === 'true';
+    const hasEventsOnly = qp.get('hasEventsOnly') === 'true';
+    const page = Math.max(1, Number(qp.get('page')) || 1);
+    const limit = Math.min(100, Number(qp.get('limit')) || 50);
+
+    const list = staticData.universities
+      .map((u) => ({ ...u, is_watched: staticData.watchedUniIds.has(u.id) }))
+      .filter((u) => {
+        if (tier === 'top50' && u.rank > 50) return false;
+        if (tier === 'top100' && u.rank > 100) return false;
+        if (tier === 'top250' && u.rank > 250) return false;
+        if (tier === 'top500' && u.rank > 500) return false;
+        if (country !== 'all' && u.country_code !== country) return false;
+        if (watchedOnly && !u.is_watched) return false;
+        if (hasEventsOnly && !(u.event_count > 0)) return false;
+        if (q) {
+          const hay = `${u.rank} ${u.name} ${u.country_name} ${u.domain} ${(u.acronyms || []).join(' ')} ${(u.alternatives || []).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+    const total = list.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return { total, page, limit, totalPages, items: list.slice((page - 1) * limit, page * limit) };
+  }
+
+  const watchMatch = pathname.match(/^\/api\/universities\/(\d+)\/watch$/);
+  if (watchMatch && method === 'POST') {
+    const id = Number(watchMatch[1]);
+    if (staticData.watchedUniIds.has(id)) staticData.watchedUniIds.delete(id);
+    else staticData.watchedUniIds.add(id);
+    writeStaticStore({ watchedUniIds: [...staticData.watchedUniIds] });
+    return { id, is_watched: staticData.watchedUniIds.has(id) };
+  }
+
+  if (pathname === '/api/notifications') {
+    const items = staticData.notifications.map((n) => ({
+      ...n,
+      is_read: n.is_read || staticData.readNotifIds.has(n.id),
+    }));
+    return { unreadCount: items.filter((n) => !n.is_read).length, items };
+  }
+
+  if (pathname === '/api/notifications/read-all' && method === 'POST') {
+    staticData.notifications.forEach((n) => staticData.readNotifIds.add(n.id));
+    writeStaticStore({ readNotifIds: [...staticData.readNotifIds] });
+    return { ok: true };
+  }
+
+  const readMatch = pathname.match(/^\/api\/notifications\/(\d+)\/read$/);
+  if (readMatch && method === 'POST') {
+    staticData.readNotifIds.add(Number(readMatch[1]));
+    writeStaticStore({ readNotifIds: [...staticData.readNotifIds] });
+    return { ok: true };
+  }
+
+  if (pathname === '/api/notifications/test' && method === 'POST') {
+    const channel = body.channel || 'all';
+    const ev = (body.eventId ? staticData.events.find((e) => e.id === Number(body.eventId)) : staticData.events[0]) || {
+      university_rank: 3,
+      university_name: 'Massachusetts Institute of Technology',
+      title: 'UniRadar Test Bildirimi',
+      url: 'https://calendar.mit.edu',
+      category: 'hackathon',
+    };
+    const nowIso = new Date().toISOString();
+    const results = {};
+    const chCfg = staticData.settings.channels;
+    const targets = channel === 'all' ? ['in_app', 'email', 'telegram', 'discord'] : [channel];
+
+    for (const ch of targets) {
+      if (ch === 'in_app') {
+        const notif = {
+          id: Date.now(),
+          event_id: ev.id || null,
+          title: `[Test] #${ev.university_rank} ${ev.university_name}`,
+          body: `${ev.title} · Çok kanallı bildirim aktif.`,
+          category: ev.category,
+          university_rank: ev.university_rank,
+          university_name: ev.university_name,
+          event_url: ev.url,
+          is_read: false,
+          channels_sent: ['in_app'],
+          created_at: nowIso,
+        };
+        staticData.notifications.unshift(notif);
+        staticData.deliveryLogs.unshift({ created_at: nowIso, channel: 'in_app', status: 'sent', detail: 'Uygulama içi + tarayıcı bildirimi tetiklendi.' });
+        results.in_app = { status: 'sent', detail: 'Uygulama içi bildirim eklendi.' };
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try { new Notification(notif.title, { body: notif.body }); } catch {}
+        }
+      } else if (ch === 'discord') {
+        if ((channel === 'all' && !chCfg.discord?.enabled) || !chCfg.discord?.webhookUrl) {
+          results.discord = { status: 'skipped', detail: 'Discord Webhook URL tanımlı değil veya kapalı.' };
+          continue;
+        }
+        try {
+          const r = await fetch(chCfg.discord.webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: 'UniRadar',
+              content: `**UniRadar Test:** #${ev.university_rank} ${ev.university_name} — ${ev.title}\n${ev.url}`,
+            }),
+          });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          results.discord = { status: 'sent', detail: 'Discord webhook gönderildi.' };
+          staticData.deliveryLogs.unshift({ created_at: nowIso, channel: 'discord', status: 'sent', detail: 'Test Discord webhook gönderildi.' });
+        } catch (err) {
+          results.discord = { status: 'failed', detail: err.message };
+          staticData.deliveryLogs.unshift({ created_at: nowIso, channel: 'discord', status: 'failed', detail: err.message });
+        }
+      } else if (ch === 'telegram') {
+        if ((channel === 'all' && !chCfg.telegram?.enabled) || !chCfg.telegram?.botToken || !chCfg.telegram?.chatId) {
+          results.telegram = { status: 'skipped', detail: 'Telegram Bot Token / Chat ID eksik veya kapalı.' };
+          continue;
+        }
+        try {
+          const r = await fetch(`https://api.telegram.org/bot${chCfg.telegram.botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: chCfg.telegram.chatId,
+              text: `UniRadar Test: #${ev.university_rank} ${ev.university_name} — ${ev.title}\n${ev.url}`,
+            }),
+          });
+          const j = await r.json();
+          if (!r.ok || !j.ok) throw new Error(j.description || `HTTP ${r.status}`);
+          results.telegram = { status: 'sent', detail: 'Telegram mesajı gönderildi.' };
+          staticData.deliveryLogs.unshift({ created_at: nowIso, channel: 'telegram', status: 'sent', detail: 'Test Telegram mesajı gönderildi.' });
+        } catch (err) {
+          results.telegram = { status: 'failed', detail: err.message };
+          staticData.deliveryLogs.unshift({ created_at: nowIso, channel: 'telegram', status: 'failed', detail: err.message });
+        }
+      } else if (ch === 'email') {
+        results.email = { status: 'skipped', detail: 'SMTP e-posta gönderimi için Node.js sunucusu (Render/yerel) gereklidir.' };
+      }
+    }
+    writeStaticStore({ notifications: staticData.notifications.slice(0, 40), deliveryLogs: staticData.deliveryLogs.slice(0, 40) });
+    return { ok: true, results };
+  }
+
+  if (pathname === '/api/sync/run' && method === 'POST') {
+    const fresh = await fetch(`./data/events.json?t=${Date.now()}`).then((r) => r.json());
+    staticData.events = fresh;
+    showToast('Veriler Yenilendi', `GitHub üzerinden en güncel ${fresh.length} ilk-1000 üniversite etkinliği yüklendi.`);
+    setSyncVisual(false);
+    loadStats();
+    if (state.view === 'events') loadEvents();
+    return { ok: true };
+  }
+
+  return { ok: true };
+}
+
 async function api(path, options = {}) {
+  if (STATIC_MODE) {
+    return handleStaticApi(path, options);
+  }
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
@@ -1090,9 +1478,29 @@ function bindEvents() {
 // Init
 async function init() {
   bindEvents();
-  connectSse();
+
+  // Intercept .ics links when running statically on GitHub Pages
+  document.addEventListener('click', (e) => {
+    if (!STATIC_MODE) return;
+    const link = e.target.closest('a[href*="/api/events/"][href$="/ics"]');
+    if (!link) return;
+    e.preventDefault();
+    const m = link.getAttribute('href').match(/\/api\/events\/(\d+)\/ics/);
+    if (!m) return;
+    const ev = staticData?.events?.find((x) => x.id === Number(m[1]));
+    if (ev) {
+      downloadClientIcs(ev);
+      showToast('Takvim dosyası indirildi (.ics)', ev.title);
+    }
+  });
+
+  await detectModeAndLoadStatic();
+  if (!STATIC_MODE) {
+    connectSse();
+  }
   await Promise.all([loadStats(), loadCountries(), loadSettingsIntoForm()]);
   await loadEvents();
 }
 
 init();
+

@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node --no-warnings server/index.js",
     "dev": "node --no-warnings --watch server/index.js",
-    "refresh-universities": "node --no-warnings server/scripts/fetchUniversities.js"
+    "refresh-universities": "node --no-warnings server/scripts/fetchUniversities.js",
+    "build:static": "node --no-warnings server/scripts/exportStaticSite.js",
+    "sync:static": "node --no-warnings server/scripts/exportStaticSite.js --sync"
   },
   "dependencies": {
     "cheerio": "^1.0.0",

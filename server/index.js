@@ -14,6 +14,11 @@ const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(PUBLIC_DIR));
 
+// Cloud health check endpoint
+app.get('/healthz', (req, res) => {
+  res.json({ ok: true, status: 'healthy', time: new Date().toISOString() });
+});
+
 // SSE real-time stream for live sync progress & instant notifications
 app.get('/api/stream', (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');

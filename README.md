@@ -1,43 +1,44 @@
 # UniRadar — Dünya İlk 1000 Üniversite Yazılım Etkinlikleri & Hackathon Radarı
 
-Dünyanın ilk 1000 üniversitesinin (CWUR Dünya Sıralaması + HipoLabs resmi alan adları dizini) düzenlediği **hackathon, atölye, yazılım yarışması, konferans ve CS seminerlerini** otomatik olarak toplayan ve **çok kanallı (kombinasyon)** bildirim gönderen yerel web uygulaması.
+🌐 **Canlı Web Sitesi:** https://hasancimentr.github.io/uni-event-radar/
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/hasancimentr/uni-event-radar)
+
+Dünyanın ilk 1000 üniversitesinin (CWUR Dünya Sıralaması + HipoLabs resmi alan adları dizini) düzenlediği **hackathon, atölye, yazılım yarışması, konferans ve CS seminerlerini** otomatik olarak toplayan ve **çok kanallı (kombinasyon)** bildirim gönderen web uygulaması.
 
 ## Özellikler
 
-- **Gerçek İlk 1000 Üniversite Dizini (`data/top1000-universities.json` + SQLite):** 1'den 1000'e kadar dünya üniversiteleri (Türkiye'den ODTÜ, İTÜ, Boğaziçi, Bilkent, Hacettepe, İstanbul Üni vb. dahil) sıralama, ülke ve alan adı bilgileriyle yerel SQLite veritabanında tutulur.
-- **Otomatik Veri Aktarımı (`node-cron` + Canlı Kaynaklar):**
+- **Gerçek İlk 1000 Üniversite Dizini (`data/top1000-universities.json` + SQLite):** 1'den 1000'e kadar dünya üniversiteleri (Türkiye'den ODTÜ, İTÜ, Boğaziçi, Bilkent, Hacettepe, İstanbul Üni vb. dahil) sıralama, ülke ve alan adı bilgileriyle tutulur.
+- **Otomatik Veri Aktarımı (`node-cron` + 14 Canlı Kaynak):**
   - **MLH 2027** üniversite hackathonları
   - **Devpost** açık ve yaklaşan hackathonlar (İlk 1000 üniversite eşleştirme motoru ile)
-  - **MIT, Stanford, Carnegie Mellon (CMU), Cornell, UC Berkeley EECS, Cambridge CS, Waterloo CS, UT Austin, Duke, UNC** resmi etkinlik takvimleri (sadece yazılım / CS / AI / hackathon etkinlikleri filtrelenerek)
+  - **MIT, Stanford, Carnegie Mellon (CMU), Cornell, UC Berkeley EECS, Cambridge CS, Waterloo CS, UT Austin, Duke, UNC** resmi etkinlik takvimleri
   - **WikiCFP** Bilgisayar Bilimleri, Yapay Zeka ve Yazılım Mühendisliği konferans çağrıları
   - **Hack Club** yaklaşan hackathonlar
-  - **Özel Üniversite RSS/Atom Ekleme:** İstediğiniz herhangi bir üniversite bölümünün RSS akışını arayüzden ekleyip otomatik senkronize edebilirsiniz.
+  - **Özel Üniversite RSS/Atom Ekleme:** İstediğiniz herhangi bir üniversite bölümünün RSS akışını arayüzden ekleyebilirsiniz.
 - **Kombinasyon Bildirim Sistemi:**
-  1. **Uygulama İçi + Tarayıcı Push (Web Notifications API + SSE anlık akış)**
+  1. **Uygulama İçi + Tarayıcı Push (Web Notifications API + SSE)**
   2. **E-posta (SMTP / Nodemailer)**
   3. **Telegram Bot API**
   4. **Discord Webhook (Zengin Embed kartları)**
-- **Akıllı Filtreleme & Takvim Dışa Aktarma:** Sıralama eşiği (İlk 50 / 100 / 250 / 500 / 1000), kategori, çevrimiçi/yüz yüze format, ülke, anahtar kelime, yıldızlı üniversite takibi ve tek tık `.ics` takvim indirimi.
 
-## Kurulum ve Çalıştırma
+## Canlı Yayınlama Seçenekleri
 
-Node.js **22+** gereklidir (`node:sqlite` yerleşik kullanıldığı için ek native derleme gerekmez).
+1. **GitHub Pages (Ücretsiz, Anında Açık):** `https://hasancimentr.github.io/uni-event-radar/` üzerinden doğrudan yayında (`docs/` klasörü).
+2. **Tek Tıkla Render (Tam Node.js + SMTP + Cron Sunucu):** Yukarıdaki **Deploy to Render** butonuna tıklayarak `render.yaml` ile otomatik yayınlayabilirsiniz.
+3. **Railway / Docker:** `Dockerfile` ve `railway.json` hazırdır.
+
+## Yerel Kurulum ve Çalıştırma
+
+Node.js **22+** gereklidir:
 
 ```bash
 npm install
 npm start
 ```
 
-Uygulama varsayılan olarak `http://localhost:3456` adresinde başlar ve açılışta canlı kaynaklardan ilk otomatik veri aktarımını başlatır.
-
-Farklı bir port kullanmak için:
+Statik siteyi yeniden üretmek için:
 
 ```bash
-PORT=4000 npm start
-```
-
-İlk 1000 üniversite listesini yeniden çekmek isterseniz:
-
-```bash
-npm run refresh-universities
+npm run sync:static
 ```
