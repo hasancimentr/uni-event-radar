@@ -1,19 +1,19 @@
 {
-  "exportedAt": "2026-12-31T23:05:00.755Z",
-  "totalEvents": 71,
+  "exportedAt": "2027-01-01T05:02:04.738Z",
+  "totalEvents": 104,
   "totalUniversities": 1000,
   "lastSync": {
     "id": 1,
-    "started_at": "2026-12-31T23:04:36.304Z",
-    "finished_at": "2026-12-31T23:05:00.749Z",
-    "duration_ms": 24445,
+    "started_at": "2027-01-01T05:01:57.888Z",
+    "finished_at": "2027-01-01T05:02:04.730Z",
+    "duration_ms": 6842,
     "trigger_type": "scheduled",
     "sources_run": 14,
-    "items_scanned": 1803,
-    "events_matched": 71,
-    "events_added": 71,
+    "items_scanned": 2602,
+    "events_matched": 104,
+    "events_added": 104,
     "notifications_sent": 5,
-    "status": "partial",
-    "summary": "14 kaynak tarandı, 1803 kayıt incelendi, 71 ilk-1000 yazılım etkinliği eşleşti, 71 yeni etkinlik eklendi."
+    "status": "completed",
+    "summary": "14 kaynak tarandı, 2602 kayıt incelendi, 104 ilk-1000 yazılım etkinliği eşleşti, 104 yeni etkinlik eklendi."
   }
 }
