@@ -1,12 +1,12 @@
 {
-  "exportedAt": "2027-01-01T05:02:04.738Z",
+  "exportedAt": "2027-01-01T14:24:39.570Z",
   "totalEvents": 104,
   "totalUniversities": 1000,
   "lastSync": {
     "id": 1,
-    "started_at": "2027-01-01T05:01:57.888Z",
-    "finished_at": "2027-01-01T05:02:04.730Z",
-    "duration_ms": 6842,
+    "started_at": "2027-01-01T14:24:32.432Z",
+    "finished_at": "2027-01-01T14:24:39.562Z",
+    "duration_ms": 7130,
     "trigger_type": "scheduled",
     "sources_run": 14,
     "items_scanned": 2602,
